@@ -19,7 +19,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 CHECK = '--check' in sys.argv
 DEFAULT_HOSTS = ['https://cdn.jsdelivr.net', 'https://www.clarity.ms', 'https://scripts.clarity.ms',
                  'https://www.googletagmanager.com', 'https://maps.googleapis.com',
-                 'https://api.emailjs.com', 'https://challenges.cloudflare.com']
+                 'https://api.emailjs.com', 'https://challenges.cloudflare.com',
+                 'https://connect.facebook.net']
 JS_TYPES = ('', 'text/javascript', 'application/javascript', 'module')
 
 def inline_scripts(html):
