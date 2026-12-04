@@ -14,6 +14,8 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAFgKteCHGoM2uIpw';
 // ── GA4 Form Funnel Tracking ──────────────────────────────────────────────
 function gaEvent(name, params = {}) {
   if (typeof gtag === 'function') gtag('event', name, params);
+  // Meta Pixel: a successful enquiry form is a Lead
+  if (name === 'form_success' && typeof fbq === 'function') fbq('track', 'Lead', { content_name: params.form_id || 'form' });
 }
 
 // Fire form_start once when user first interacts with either form
