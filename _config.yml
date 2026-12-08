@@ -1,0 +1,15 @@
+# Study LEAP - GitHub Pages settings (added 2026-12-08)
+# These files stay in the GitHub repository (the Cloudflare Worker deploy still uses them)
+# but are NOT published on https://studyleap.in.
+exclude:
+  - worker.js
+  - worker.v6.1-backup.js
+  - wrangler.toml
+  - Code.gs
+  - schema.sql
+  - codeql.yml
+  - docs/
+  - tools/
+  - meta-ads/
+  - snapchat-ads/
+  - README.md

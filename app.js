@@ -13,6 +13,9 @@ const TURNSTILE_SITE_KEY = '0x4AAAAAAFgKteCHGoM2uIpw';
 
 // ── GA4 Form Funnel Tracking ──────────────────────────────────────────────
 function gaEvent(name, params = {}) {
+  try { gaEventInner(name, params); } catch (e) { console.warn('Tracking event skipped:', e && e.message); }
+}
+function gaEventInner(name, params) {
   if (typeof gtag === 'function') gtag('event', name, params);
   // Meta Pixel: a successful enquiry form is a Lead
   if (name === 'form_success' && typeof fbq === 'function') fbq('track', 'Lead', { content_name: params.form_id || 'form' });
@@ -131,9 +134,11 @@ document.addEventListener('keydown', e => {
 function showToast(name, phone) {
   const overlay = document.getElementById('sc-toast-overlay');
   const details = document.getElementById('sc-toast-details');
+  // v6.13.1: a page without the pop-up must never turn a saved enquiry into a "failed" message
+  if (!overlay || !details) { alert('Thank you! Your enquiry has been sent. Our education loan expert will call you within 2 business hours.'); return; }
   const waLink  = overlay.querySelector('.sc-toast-btn-wa');
   const waText  = encodeURIComponent(`Hello Study LEAP! I just submitted a loan inquiry.\nName: ${name}\nPhone: ${phone}`);
-  waLink.href = `https://wa.me/918837693510?text=${waText}`;
+  if (waLink) waLink.href = `https://wa.me/918837693510?text=${waText}`;
   details.innerHTML =
     `📞 Expect a call within <strong>2 business hours</strong><br>` +
     `📧 Confirmation sent to your email<br>` +
@@ -145,6 +150,7 @@ function showToast(name, phone) {
 }
 function closeToast() {
   const overlay = document.getElementById('sc-toast-overlay');
+  if (!overlay) return;
   overlay.classList.remove('show');
   document.body.style.overflow = '';
 }
@@ -421,6 +427,7 @@ function renderHeroTurnstile() {
 
 // ── Hero Form Submit ──
 async function submitHeroForm() {
+  let leadSent = false;
   const name        = document.getElementById('h-name').value.trim();
   const countryCode = document.getElementById('h-country-code').value;
   const phone       = document.getElementById('h-phone').value.trim();
@@ -500,6 +507,7 @@ async function submitHeroForm() {
   const hTurnstileToken = hTsEl ? hTsEl.value : '';
 
   await submitToWorker(emailParams, telegramMessage, hTurnstileToken);
+  leadSent = true;
 
   gaEvent('form_success', { form_id: 'hero_inquiry', loan_type: type, loan_amount: amount });
   showToast(name, fullPhone);
@@ -511,6 +519,7 @@ async function submitHeroForm() {
     console.error('Form submission error:', e);
     gaEvent('form_error', { form_id: 'hero_inquiry', error: e.message });
     // ── Fallback: log submission failure (no PII stored in localStorage) ──
+    if (leadSent) { try { showToast(name, fullPhone); } catch (_) {} return; } // v6.13.2: lead is saved, never show 'failed'
     console.warn('Form worker unreachable:', e.message);
     showFormError('hero-form-wrap', name, phone);
   } finally {
@@ -521,6 +530,7 @@ async function submitHeroForm() {
 
 // ── Contact Form Submit ──
 async function submitContactForm() {
+  let leadSent = false;
   const name        = document.getElementById('c-name').value.trim();
   const countryCode = document.getElementById('c-country-code').value;
   const phone       = document.getElementById('c-phone').value.trim();
@@ -594,6 +604,7 @@ async function submitContactForm() {
   const cTurnstileToken = cTsEl ? cTsEl.value : '';
 
   await submitToWorker(emailParams, telegramMessage, cTurnstileToken);
+  leadSent = true;
 
   gaEvent('form_success', { form_id: 'contact_form', loan_type: dest || 'domestic' });
   showToast(name, fullPhone);
@@ -603,6 +614,7 @@ async function submitContactForm() {
   } catch(e) {
     console.error('Contact form error:', e);
     gaEvent('form_error', { form_id: 'contact_form', error: e.message });
+    if (leadSent) { try { showToast(name, fullPhone); } catch (_) {} return; } // v6.13.2: lead is saved, never show 'failed'
     console.warn('Form worker unreachable:', e.message);
     showFormError('contact-form-wrap', name, phone);
   } finally {

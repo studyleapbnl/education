@@ -5,7 +5,7 @@
  * Deploy this file to the web root: https://studyleap.in/sw.js
  */
 
-const CACHE_NAME    = 'studyleap-v9';
+const CACHE_NAME    = 'studyleap-v10';
 const OFFLINE_PAGE  = '/offline.html';
 
 // Static assets to pre-cache on install
