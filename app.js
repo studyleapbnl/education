@@ -229,6 +229,13 @@ async function submitToWorker(emailParams, telegramMessage, turnstileToken = '')
   // still logged here so you can catch them immediately while testing —
   // check this console output, or the Worker's real-time logs, after any
   // test submission.
+  // v6.13.3: the worker answers ok:false (HTTP 400) when it REJECTS the enquiry (e.g. a fake phone
+  // number). That lead is NOT saved, so the visitor must not see "success" and no ad Lead is counted.
+  if (!res.ok || data.ok === false) {
+    const err = new Error((data.errors || ['rejected']).join(', '));
+    err.isRejected = true;
+    throw err;
+  }
   if (data.errors?.length) {
     console.warn('Worker notification errors (lead was still saved):', data.errors);
   }
@@ -520,6 +527,7 @@ async function submitHeroForm() {
     gaEvent('form_error', { form_id: 'hero_inquiry', error: e.message });
     // ── Fallback: log submission failure (no PII stored in localStorage) ──
     if (leadSent) { try { showToast(name, fullPhone); } catch (_) {} return; } // v6.13.2: lead is saved, never show 'failed'
+    if (e.isRejected && /phone/i.test(e.message)) { showFieldError('h-phone', 'Please enter your real 10-digit mobile number.'); return; }
     console.warn('Form worker unreachable:', e.message);
     showFormError('hero-form-wrap', name, phone);
   } finally {
@@ -615,6 +623,7 @@ async function submitContactForm() {
     console.error('Contact form error:', e);
     gaEvent('form_error', { form_id: 'contact_form', error: e.message });
     if (leadSent) { try { showToast(name, fullPhone); } catch (_) {} return; } // v6.13.2: lead is saved, never show 'failed'
+    if (e.isRejected && /phone/i.test(e.message)) { showFieldError('c-phone', 'Please enter your real 10-digit mobile number.'); return; }
     console.warn('Form worker unreachable:', e.message);
     showFormError('contact-form-wrap', name, phone);
   } finally {
