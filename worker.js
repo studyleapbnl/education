@@ -674,6 +674,8 @@ async function handleFormSubmit(request, env, origin, ctx) {
     honeypot        = '',
     turnstileToken  = '',
   } = body;
+  // v6.13: ad tracking from the landing page (UTM tags, Snapchat click id). Plain text only, short.
+  const tracking = cleanTracking(body.tracking);
   // Only known form fields are used; client-supplied free-text alert messages are ignored.
   const emailParams = pickParams(rawParams);
 
@@ -721,7 +723,7 @@ async function handleFormSubmit(request, env, origin, ctx) {
     destination: emailParams['Loan Type']?.startsWith('Study in')
                    ? emailParams['Loan Type'].replace('Study in ', '').slice(0, 100)
                    : (emailParams['Destination'] || '').slice(0, 100),
-    source:      'Website',
+    source:      isSnapTraffic(tracking) ? 'Snapchat ad' : 'Website',
     status:      'New',
     assignedTo:  '',
     followup:    '',
@@ -755,7 +757,7 @@ async function handleFormSubmit(request, env, origin, ctx) {
   // slow or broken CRM can never fail the form. B2B partner enquiries are skipped
   // (they are not students).
   if (!emailParams['Business Name']) {
-    const push = pushToCrm(env, lead, emailParams);
+    const push = pushToCrm(env, lead, emailParams, tracking);
     if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(push); else await push;
   }
 
@@ -870,7 +872,23 @@ async function handleFormSubmit(request, env, origin, ctx) {
 // Optional variable CRM_LEADS_URL overrides the default address.
 const CRM_LEADS_URL_DEFAULT = 'https://crm.studyleap.in/api/webhooks/website-leads';
 
-async function pushToCrm(env, lead, p) {
+// v6.13 ad tracking helpers
+function cleanTracking(raw) {
+  const t = raw && typeof raw === 'object' ? raw : {};
+  const s = (v, max) => (typeof v === 'string' ? v.replace(/[^\w .:@\-|/+]/g, '').trim().slice(0, max) : '');
+  return {
+    utm_source:   s(t.utm_source, 100),
+    utm_medium:   s(t.utm_medium, 100),
+    utm_campaign: s(t.utm_campaign, 150),
+    sc_click_id:  s(t.sc_click_id, 200),
+  };
+}
+function isSnapTraffic(t) {
+  const src = (t.utm_source || '').toLowerCase();
+  return Boolean(t.sc_click_id) || src === 'snap' || src === 'sc' || src.includes('snapchat');
+}
+
+async function pushToCrm(env, lead, p, tracking = {}) {
   if (!env.CRM_LEADS_KEY) { console.warn(`[Lead ${lead.id}] CRM push SKIPPED - CRM_LEADS_KEY not set`); return; }
   const email = (lead.email && EMAIL_RE.test(lead.email)) ? lead.email : '';
   const details = [
@@ -890,6 +908,11 @@ async function pushToCrm(env, lead, p) {
     message: details.slice(0, 2000) || undefined,
     page:    'https://studyleap.in/',
     notify:  false,                            // this Worker already sends the alerts
+    // v6.13: which ad the visitor came from; utm_source=snapchat (or a ScCid) files it under Snapchat
+    utm_source:   tracking.utm_source   || undefined,
+    utm_medium:   tracking.utm_medium   || undefined,
+    utm_campaign: tracking.utm_campaign || undefined,
+    sc_click_id:  tracking.sc_click_id  || undefined,
   };
   const url = env.CRM_LEADS_URL || CRM_LEADS_URL_DEFAULT;
   for (let attempt = 1; attempt <= 2; attempt++) {

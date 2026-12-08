@@ -16,7 +16,28 @@ function gaEvent(name, params = {}) {
   if (typeof gtag === 'function') gtag('event', name, params);
   // Meta Pixel: a successful enquiry form is a Lead
   if (name === 'form_success' && typeof fbq === 'function') fbq('track', 'Lead', { content_name: params.form_id || 'form' });
+  // Snap Pixel (v6.13): a successful enquiry form is a SIGN_UP
+  if (name === 'form_success' && typeof snaptr === 'function') snaptr('track', 'SIGN_UP', { sign_up_method: params.form_id || 'form' });
 }
+
+// ── Ad tracking (v6.13) ───────────────────────────────────────────────────
+// Keeps the UTM tags and Snapchat's click id (ScCid) from the page the visitor landed on, so the
+// CRM knows which ad the enquiry came from (Snapchat leads are filed under Snapchat).
+function slTracking() {
+  try { return JSON.parse(sessionStorage.getItem('sl_track') || '{}'); } catch (e) { return {}; }
+}
+(function captureTracking() {
+  try {
+    const q = new URLSearchParams(location.search);
+    const t = {
+      utm_source:   q.get('utm_source')   || '',
+      utm_medium:   q.get('utm_medium')   || '',
+      utm_campaign: q.get('utm_campaign') || '',
+      sc_click_id:  q.get('ScCid') || q.get('sccid') || '',
+    };
+    if (t.utm_source || t.sc_click_id) sessionStorage.setItem('sl_track', JSON.stringify(t));
+  } catch (e) { /* private mode: tracking is optional */ }
+})();
 
 // Fire form_start once when user first interacts with either form
 let heroFormStarted = false, contactFormStarted = false;
@@ -185,7 +206,7 @@ async function submitToWorker(emailParams, telegramMessage, turnstileToken = '')
     res = await slApiFetch('/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ emailParams, telegramMessage, honeypot: hpVal, turnstileToken, formOpenedAt: Math.round(performance.timeOrigin) }),
+      body: JSON.stringify({ emailParams, telegramMessage, honeypot: hpVal, turnstileToken, formOpenedAt: Math.round(performance.timeOrigin), tracking: slTracking() }),
       signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined   // 10-second timeout
     });
   } catch (networkErr) {
