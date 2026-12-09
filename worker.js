@@ -806,7 +806,7 @@ async function handleFormSubmit(request, env, origin, ctx) {
           template_id:     env.EMAILJS_TEMPLATE_ID,
           user_id:         env.EMAILJS_PUBLIC_KEY,
           accessToken:     env.EMAILJS_PRIVATE_KEY || undefined,
-          template_params: emailParams,
+          template_params: adminEmailParams(emailParams, lead, tracking),
         }),
       });
       if (!eRes.ok) {
@@ -863,6 +863,36 @@ async function handleFormSubmit(request, env, origin, ctx) {
 
   // v6.2: the WhatsApp send results (which contain the alert phone numbers) are no longer returned.
   return json({ ok: true, id: lead.id, errors }, 200, origin);
+}
+
+// v6.13.4: the EmailJS admin template uses the standard names {{name}}, {{email}}, {{phone}},
+// {{title}}, {{time}} and {{message}}. The form fields have spaces in their names ("Full Name"),
+// which a template cannot show, so the alert e-mail arrived empty. Send both forms.
+function adminEmailParams(p, lead, tracking = {}) {
+  const v = (k, d = '-') => String(p[k] || '').trim() || d;
+  const lines = [
+    `Name: ${v('Full Name')}`,
+    `Phone: ${v('Phone')}`,
+    `Email: ${v('Email')}`,
+    `City: ${v('City')}`,
+    `Loan type: ${v('Loan Type')}`,
+    `Loan amount: ${v('Loan Amount')}`,
+    `Course / destination: ${v('Course')}`,
+    `Message: ${v('Message')}`,
+    `Source: ${lead.source}${tracking.utm_campaign ? ' (campaign: ' + tracking.utm_campaign + ')' : ''} - ${v('Source', 'Website form')}`,
+    `Submitted: ${v('Submitted At', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}`,
+    `Lead ID: ${lead.id}`,
+  ];
+  return {
+    ...p,
+    name: v('Full Name'), from_name: v('Full Name'), student_name: v('Full Name'),
+    email: v('Email', ''), from_email: v('Email', ''), reply_to: v('Email', 'support@studyleap.in'),
+    phone: v('Phone'), city: v('City'), loan_type: v('Loan Type'), loan_amount: v('Loan Amount'),
+    course: v('Course'), source: lead.source,
+    title: `${v('Full Name')} - ${v('Phone')}`,
+    time: v('Submitted At', new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })),
+    message: lines.join('\n'),
+  };
 }
 
 // ── CRM push (v6.2) ────────────────────────────────────────────────────────
