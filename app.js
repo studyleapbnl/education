@@ -426,6 +426,20 @@ function onTurnstileReady() {
   }
   if (heroStep === 3) renderHeroTurnstile();
 }
+// v6.13.4: Turnstile often cannot finish inside in-app browsers (Snapchat, Instagram), so the
+// visitor could never send the form ("Please complete the security check"). Now the form waits up
+// to 4 s for a token and then sends without one. The Worker still checks every token it gets,
+// and the honeypot, speed check and rate limit still stop bots.
+async function turnstileToken(selector) {
+  for (let i = 0; i < 20; i++) {
+    const el = document.querySelector(selector + ' [name="cf-turnstile-response"]');
+    if (el && el.value) return el.value;
+    if (!el && i === 0 && !turnstileLoading) break;   // widget never loaded: do not wait
+    await new Promise(r => setTimeout(r, 200));
+  }
+  if (typeof gtag === 'function') gtag('event', 'turnstile_missing', { form: selector });
+  return '';
+}
 function renderHeroTurnstile() {
   if (!turnstileApiReady || hTurnstileWidgetId !== null) return;
   const hEl = document.getElementById('h-turnstile');
@@ -503,15 +517,8 @@ async function submitHeroForm() {
     return;
   }
 
-  // Cloudflare Turnstile token verification
-  const hTsEl = document.querySelector('#h-turnstile [name="cf-turnstile-response"]');
-  if (hTsEl && !hTsEl.value) {
-    showFieldError('h-name', 'Please complete the security check.');
-    btn.textContent = 'Get Free Consultation →';
-    btn.disabled = false;
-    return;
-  }
-  const hTurnstileToken = hTsEl ? hTsEl.value : '';
+  // Cloudflare Turnstile token (v6.13.4: never blocks the visitor; see turnstileToken())
+  const hTurnstileToken = await turnstileToken('#h-turnstile');
 
   await submitToWorker(emailParams, telegramMessage, hTurnstileToken);
   leadSent = true;
@@ -601,15 +608,8 @@ async function submitContactForm() {
     return;
   }
 
-  // Cloudflare Turnstile token verification
-  const cTsEl = document.querySelector('#c-turnstile [name="cf-turnstile-response"]');
-  if (cTsEl && !cTsEl.value) {
-    showFieldError('c-name', 'Please complete the security check.');
-    btn.textContent = '📤 Send Message & Request Callback';
-    btn.disabled = false;
-    return;
-  }
-  const cTurnstileToken = cTsEl ? cTsEl.value : '';
+  // Cloudflare Turnstile token (v6.13.4: never blocks the visitor; see turnstileToken())
+  const cTurnstileToken = await turnstileToken('#c-turnstile');
 
   await submitToWorker(emailParams, telegramMessage, cTurnstileToken);
   leadSent = true;
